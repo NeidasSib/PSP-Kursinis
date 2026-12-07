@@ -49,10 +49,12 @@ cp .env.example .env
 |---|---|
 | `HF_API_KEY` | „Hugging Face“ prieigos raktas (<https://huggingface.co/settings/tokens>, leidimas *Make calls to Inference Providers*) |
 | `HF_MODEL` | Naudojamas modelis (numatytasis `meta-llama/Llama-3.1-8B-Instruct`) |
+| `JWT_SECRET` | Prisijungimo žetonų (JWT) pasirašymo raktas, ne trumpesnis nei 32 simboliai. **Privalomas** |
+| `JWT_LIFETIME` | Kiek laiko galioja žetonas (numatytasis `1h`) |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Duomenų bazės pavadinimas ir prisijungimo duomenys |
 | `API_PORT` | Kompiuterio prievadas, kuriuo pasiekiamas API (numatytasis `8080`) |
 
-Failas `.env` į repozitoriją nekeliamas. „Docker Compose“ jį perskaito automatiškai ir perduoda reikšmes konteineriams (`docker-compose.yml`, `environment` skiltys). API konteineris duomenų bazės adresą gauna kintamuoju `DB_URL`, raktą – `HF_API_KEY`.
+Failas `.env` į repozitoriją nekeliamas. „Docker Compose“ jį perskaito automatiškai ir perduoda reikšmes konteineriams (`docker-compose.yml`, `environment` skiltys). API konteineris duomenų bazės adresą gauna kintamuoju `DB_URL`, AI raktą – `HF_API_KEY`, žetonų raktą – `JWT_SECRET`. Paleidžiant be Docker, `.env` failą perskaito pati programa.
 
 Be rakto sistema pasileidžia, tačiau kiekvienas naujas komentaras gauna būseną `FAILED` – taip galima parodyti AI paslaugos nepasiekiamumo atvejį.
 
@@ -87,7 +89,8 @@ Rezultatai: `target/surefire-reports/`. Testai AI paslaugos nenaudoja – jos at
 | `TriageServiceTest` | Projektavimo dokumento 3 skyriaus scenarijus: įprastą užklausą, „užklausos nereikia“, `FEATURE` prioriteto pakeitimą į `LOW`, trūkstamus laukus, neatpažintą atsakymą, manipuliavimo frazės pašalinimą, AI nepasiekiamumą |
 | `TriageResponseParserTest` | AI atsakymo atpažinimą ir laukų tikrinimą (3 ir 4 taisyklės) |
 | `CommentValidationTest` | Netinkamas komentaras grąžina HTTP 400, neišsaugomas ir AI nesiunčiamas (1 taisyklė) |
-| `TenantIsolationTest` | Klientų duomenų atskyrimą: vienas klientas negali perskaityti kito kliento komentarų ir užklausų |
+| `TenantIsolationTest` | Klientų duomenų atskyrimą: prisijungęs vienos organizacijos naudotojas negali perskaityti kitos organizacijos komentarų ir užklausų, net nurodęs jų identifikatorius ar kito kliento ID užklausoje |
+| `AuthTest` | Prisijungimą: teisingi duomenys grąžina žetoną su organizacija ir role, neteisingi – `401`; užklausa be žetono ar su suklastotu žetonu atmetama |
 
 ## Pagrindinis modulis
 
@@ -104,54 +107,61 @@ Rezultatai: `target/surefire-reports/`. Testai AI paslaugos nenaudoja – jos at
 
 Komentaras išsaugomas iškart (būsena `PENDING`), o rūšiavimas vyksta fone.
 
-## Klientai (multitenancy)
+## Prisijungimas ir klientai (multitenancy)
 
-Kiekvienas komentaras ir užklausa turi `tenantId`. Užklausose prie komentarų ir užklausų klientas nurodomas antrašte `X-Tenant-Id`. Visos duomenų bazės užklausos filtruojamos pagal klientą servisų ir repozitorijų lygmeniu, todėl kito kliento įrašas grąžina `404`. Užklausa be antraštės grąžina `400`, o su nežinomu klientu – `404`. Pagalbos užklausa visada priskiriama tam pačiam klientui kaip jos komentaras.
+Naudotojas prisijungia (`POST /auth/login`) ir gauna pasirašytą JWT žetoną. Visose kitose užklausose žetonas siunčiamas antrašte `Authorization: Bearer <žetonas>`. Žetone yra naudotojo organizacija (`tenant_id`) ir rolė (`ADMIN` arba `AGENT`); serveris juos ima tik iš patikrinto žetono, o ne iš užklausos kelio, parametrų ar antraščių. Serveris nesaugo sesijų, todėl kiekvieną užklausą gali aptarnauti bet kuris API procesas.
+
+Kiekvienas komentaras ir užklausa turi `tenantId`, o visos duomenų bazės užklausos filtruojamos pagal prisijungusio naudotojo organizaciją. Todėl kitos organizacijos įrašas grąžina `404`, užklausa be žetono ar su netinkamu žetonu – `401`. Pagalbos užklausa visada priskiriama tai pačiai organizacijai kaip jos komentaras.
 
 ## Pavyzdiniai duomenys
 
-Įkeliami pirmą kartą paleidžiant sistemą (`db/migration/V2__sample_data.sql`):
+Įkeliami pirmą kartą paleidžiant sistemą (`db/migration/V2__sample_data.sql`, `V3__users.sql`):
 
-| Klientas | `X-Tenant-Id` | Komentarai | Užklausos |
-|---|---|---|---|
-| Acme Software | 1 | 1–3 | 1 (`BUG`, `HIGH`), 2 (`FEATURE`, `LOW`) |
-| Globex Apps | 2 | 4–5 | 3 (`BILLING`, `HIGH`) |
+| Organizacija | `tenantId` | Naudotojai (slaptažodis visiems `demo1234`) | Komentarai | Užklausos |
+|---|---|---|---|---|
+| Acme Software | 1 | `admin@acme.test` (`ADMIN`), `agent@acme.test` (`AGENT`) | 1–3 | 1 (`BUG`, `HIGH`), 2 (`FEATURE`, `LOW`) |
+| Globex Apps | 2 | `admin@globex.test` (`ADMIN`), `agent@globex.test` (`AGENT`) | 4–5 | 3 (`BILLING`, `HIGH`) |
 
 ## API
 
+Visiems keliams, išskyrus `POST /auth/login`, reikia antraštės `Authorization: Bearer <žetonas>`.
+
 | Metodas ir kelias | Aprašymas |
 |---|---|
-| `GET /tenants` | Klientų sąrašas |
+| `POST /auth/login` | Prisijungti `{"email": "...", "password": "..."}`; grąžina `accessToken`, organizaciją ir rolę |
+| `GET /me` | Prisijungęs naudotojas, jo organizacija ir rolė |
 | `POST /comments` | Pateikti komentarą `{"text": "..."}`; atsakymas `202` su būsena `PENDING` |
-| `GET /comments` | Kliento komentarai su būsenomis (puslapiais: `?page=0&size=10`) |
-| `GET /comments/{id}` | Vienas kliento komentaras |
-| `GET /tickets` | Kliento užklausos (puslapiais) |
-| `GET /tickets/{id}` | Viena kliento užklausa |
+| `GET /comments` | Organizacijos komentarai su būsenomis (puslapiais: `?page=0&size=10`) |
+| `GET /comments/{id}` | Vienas organizacijos komentaras |
+| `GET /tickets` | Organizacijos užklausos (puslapiais) |
+| `GET /tickets/{id}` | Viena organizacijos užklausa |
 
 ## Demonstravimo žingsniai
 
-Paleidus programą su API raktu:
+Paleidus sistemą su API raktu (`docker compose up --build`):
 
-1. Klientų sąrašas:
+1. Prisijungti kaip Acme darbuotojas ir išsaugoti žetoną:
    ```bash
-   curl localhost:8080/tenants
+   ACME=$(curl -s -X POST localhost:8080/auth/login -H "Content-Type: application/json" -d '{"email": "agent@acme.test", "password": "demo1234"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+   curl localhost:8080/me -H "Authorization: Bearer $ACME"
    ```
-2. Pagrindinis scenarijus – klientas 1 pateikia klaidos pranešimą:
+2. Pagrindinis scenarijus – pateikti klaidos pranešimą:
    ```bash
-   curl -X POST localhost:8080/comments -H "X-Tenant-Id: 1" -H "Content-Type: application/json" -d '{"text": "The app crashes after login."}'
+   curl -X POST localhost:8080/comments -H "Authorization: Bearer $ACME" -H "Content-Type: application/json" -d '{"text": "The app crashes after login."}'
    ```
    Atsakymas iškart grąžina `"triageStatus": "PENDING"` ir komentaro `id` (švarioje duomenų bazėje pirmas naujas komentaras gauna `6`). Po kelių sekundžių:
    ```bash
-   curl localhost:8080/comments/6 -H "X-Tenant-Id: 1"
-   curl localhost:8080/tickets -H "X-Tenant-Id: 1"
+   curl localhost:8080/comments/6 -H "Authorization: Bearer $ACME"
+   curl localhost:8080/tickets -H "Authorization: Bearer $ACME"
    ```
    Komentaras turi būseną `TICKET_CREATED`, o sąraše yra nauja `BUG` užklausa.
 3. Užklausos nereikia: pateikite `{"text": "Great app, love it!"}` – būsena `NO_TICKET`, nauja užklausa nesukuriama.
 4. Taisyklių konfliktas: pateikite `{"text": "Love the app, but please add dark mode"}` – užklausa `FEATURE` su prioritetu `LOW`.
 5. Netinkama įvestis: pateikite `{"text": "   "}` arba ilgesnį nei 500 simbolių tekstą – `400 Bad Request`.
-6. AI klaida: sustabdykite programą, pašalinkite raktą iš `.env`, paleiskite iš naujo ir pateikite komentarą – būsena `FAILED`, užklausa nesukuriama.
-7. Klientų atskyrimas – klientas 2 bando perskaityti kliento 1 užklausą:
+6. AI klaida: sustabdykite sistemą, pašalinkite `HF_API_KEY` reikšmę iš `.env`, paleiskite iš naujo ir pateikite komentarą – būsena `FAILED`, užklausa nesukuriama.
+7. Klientų atskyrimas – Globex darbuotojas bando perskaityti Acme užklausą, nurodęs jos ID:
    ```bash
-   curl -i localhost:8080/tickets/1 -H "X-Tenant-Id: 2"
+   GLOBEX=$(curl -s -X POST localhost:8080/auth/login -H "Content-Type: application/json" -d '{"email": "agent@globex.test", "password": "demo1234"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+   curl -i localhost:8080/tickets/1 -H "Authorization: Bearer $GLOBEX"
    ```
-   Atsakymas `404 Not Found`; `curl localhost:8080/tickets -H "X-Tenant-Id: 2"` grąžina tik kliento 2 užklausą.
+   Atsakymas `404 Not Found`; `curl localhost:8080/tickets -H "Authorization: Bearer $GLOBEX"` grąžina tik Globex užklausą. Be žetono (`curl -i localhost:8080/tickets`) – `401 Unauthorized`.

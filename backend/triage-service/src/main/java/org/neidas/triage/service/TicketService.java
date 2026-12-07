@@ -14,16 +14,13 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class TicketService {
 
-    private final TenantService tenantService;
     private final TicketRepository ticketRepository;
 
     public Page<TicketResponse> getTickets(Long tenantId, Pageable pageable) {
-        tenantService.requireExisting(tenantId);
         return ticketRepository.findAllByTenantId(tenantId, pageable).map(TicketResponse::from);
     }
 
     public TicketResponse getTicket(Long tenantId, Long id) {
-        tenantService.requireExisting(tenantId);
         return ticketRepository.findByIdAndTenantId(id, tenantId)
                 .map(TicketResponse::from)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found: " + id));
