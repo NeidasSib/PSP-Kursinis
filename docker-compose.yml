@@ -1,0 +1,33 @@
+# Starts the whole system: PostgreSQL and the API.
+# Configuration comes from environment variables (the .env file next to this file, see .env.example).
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-triage}
+      POSTGRES_USER: ${POSTGRES_USER:-triage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-triage}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ./backend/triage-service
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-triage}
+      DB_USER: ${POSTGRES_USER:-triage}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-triage}
+      HF_API_KEY: ${HF_API_KEY:-}
+      HF_MODEL: ${HF_MODEL:-meta-llama/Llama-3.1-8B-Instruct:fastest}
+    ports:
+      - "${API_PORT:-8080}:8080"
+
+volumes:
+  db-data:

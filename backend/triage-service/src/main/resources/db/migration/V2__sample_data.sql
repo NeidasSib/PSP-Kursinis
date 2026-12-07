@@ -10,7 +10,7 @@ INSERT INTO comments (tenant_id, text, created_at, triage_status) VALUES
     (2, 'I was charged twice for my subscription this month.', CURRENT_TIMESTAMP, 'TICKET_CREATED'),
     (2, 'Thanks for the quick support yesterday.', CURRENT_TIMESTAMP, 'NO_TICKET');
 
--- Tickets: ID 1-2 belong to tenant 1, ID 3 to tenant 2.
+-- Tickets: IDs 1-2 belong to tenant 1, ID 3 to tenant 2.
 INSERT INTO tickets (tenant_id, comment_id, title, category, priority, summary, created_at) VALUES
     (1, 1, 'Card payment fails at checkout', 'BUG', 'HIGH', 'Checkout returns error 500 when paying by card.', CURRENT_TIMESTAMP),
     (1, 3, 'Add CSV export', 'FEATURE', 'LOW', 'User asks for a button to export data to CSV.', CURRENT_TIMESTAMP),

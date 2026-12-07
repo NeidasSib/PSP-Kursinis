@@ -11,16 +11,18 @@ Sistema skirta nedidelio programinio produkto palaikymo komandai: ji automatišk
 ## Struktūra
 
 ```
+docker-compose.yml           Visa sistema: PostgreSQL ir API konteineriai
+.env.example                 Konfigūracijos pavyzdys be tikrų raktų ir slaptažodžių
 backend/triage-service/      Spring Boot REST API
+  Dockerfile                 API konteinerio vaizdas
   src/main/java/org/neidas/triage/
     triage/                  Pagrindinis modulis: TriageService ir jo taisyklės
     ai/                      AiClient sąsaja ir Hugging Face klientas
     controller/ service/     REST valdikliai ir servisai (klientų atskyrimas)
     model/ repository/ dto/  Duomenų modelis, prieiga prie DB, API objektai
   src/main/resources/
-    application.properties   Konfigūracija
-    data.sql                 Pavyzdiniai klientai ir duomenys
-  .env.example               Konfigūracijos pavyzdys be tikro rakto
+    application.properties   Konfigūracija (reikšmės imamos iš aplinkos kintamųjų)
+    db/migration/            Duomenų bazės schema ir pavyzdiniai duomenys (Flyway)
   pom.xml, mvnw              Maven projektas ir paleidimo skriptas
 ```
 
@@ -28,35 +30,48 @@ backend/triage-service/      Spring Boot REST API
 
 | Įrankis | Versija | Pastaba |
 |---|---|---|
-| JDK | 25 | Pvz., OpenJDK 25.0.1 |
+| Docker su Docker Compose | Docker 28, Compose v2 | Pagrindinis paleidimo būdas |
+| JDK | 25 | Tik paleidžiant be Docker ir testams |
 | Maven | 3.9.15 | Atskirai diegti nereikia, naudojamas `mvnw` (Maven Wrapper) |
 | Spring Boot | 4.0.4 | Atsiunčiama automatiškai |
-| H2 | duomenų bazė atmintyje | Atskirai diegti nereikia |
+| PostgreSQL | 17 | Paleidžiama konteineryje; testuose ir be Docker naudojama H2 atmintyje |
 | Hugging Face API raktas | – | Reikia tik tikram AI veikimui; testams nereikia |
 
 ## Konfigūracija
 
-AI paslaugai reikia „Hugging Face“ prieigos rakto (<https://huggingface.co/settings/tokens>, leidimas *Make calls to Inference Providers*).
+Visa konfigūracija perduodama aplinkos kintamaisiais. Juos patogiausia įrašyti į `.env` failą repozitorijos šaknyje:
 
 ```bash
-cd backend/triage-service
 cp .env.example .env
 ```
 
-Faile `.env` įrašykite savo raktą: `HF_API_KEY=hf_...`. Failas `.env` į repozitoriją nekeliamas. Raktą galima nurodyti ir aplinkos kintamuoju `HF_API_KEY`.
+| Kintamasis | Paskirtis |
+|---|---|
+| `HF_API_KEY` | „Hugging Face“ prieigos raktas (<https://huggingface.co/settings/tokens>, leidimas *Make calls to Inference Providers*) |
+| `HF_MODEL` | Naudojamas modelis (numatytasis `meta-llama/Llama-3.1-8B-Instruct`) |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Duomenų bazės pavadinimas ir prisijungimo duomenys |
+| `API_PORT` | Kompiuterio prievadas, kuriuo pasiekiamas API (numatytasis `8080`) |
 
-Be rakto programa pasileidžia, tačiau kiekvienas naujas komentaras gauna būseną `FAILED` – taip galima parodyti AI paslaugos nepasiekiamumo atvejį.
+Failas `.env` į repozitoriją nekeliamas. „Docker Compose“ jį perskaito automatiškai ir perduoda reikšmes konteineriams (`docker-compose.yml`, `environment` skiltys). API konteineris duomenų bazės adresą gauna kintamuoju `DB_URL`, raktą – `HF_API_KEY`.
 
-Kiti nustatymai (`src/main/resources/application.properties`): `huggingface.model` – naudojamas modelis (numatytasis `meta-llama/Llama-3.1-8B-Instruct`), `huggingface.api.url` – API adresas.
+Be rakto sistema pasileidžia, tačiau kiekvienas naujas komentaras gauna būseną `FAILED` – taip galima parodyti AI paslaugos nepasiekiamumo atvejį.
 
 ## Paleidimas
+
+```bash
+docker compose up --build
+```
+
+API veikia adresu `http://localhost:8080`. Pirmą kartą paleidžiant duomenų bazės schema ir pavyzdiniai duomenys sukuriami automatiškai, o vėliau duomenys išlieka tarp paleidimų. Sustabdyti: `docker compose down`; išvalyti duomenų bazę ir pradėti iš naujo: `docker compose down -v`.
+
+**Be Docker** (naudojama H2 duomenų bazė atmintyje, duomenys neišlieka):
 
 ```bash
 cd backend/triage-service
 ./mvnw spring-boot:run
 ```
 
-API veikia adresu `http://localhost:8080`. „Windows“ sistemoje vietoje `./mvnw` naudokite `mvnw.cmd`.
+„Windows“ sistemoje vietoje `./mvnw` naudokite `mvnw.cmd`.
 
 ## Testai
 
@@ -95,7 +110,7 @@ Kiekvienas komentaras ir užklausa turi `tenantId`. Užklausose prie komentarų 
 
 ## Pavyzdiniai duomenys
 
-Paleidžiant programą įkeliami iš `data.sql`:
+Įkeliami pirmą kartą paleidžiant sistemą (`db/migration/V2__sample_data.sql`):
 
 | Klientas | `X-Tenant-Id` | Komentarai | Užklausos |
 |---|---|---|---|
@@ -125,7 +140,7 @@ Paleidus programą su API raktu:
    ```bash
    curl -X POST localhost:8080/comments -H "X-Tenant-Id: 1" -H "Content-Type: application/json" -d '{"text": "The app crashes after login."}'
    ```
-   Atsakymas iškart grąžina `"triageStatus": "PENDING"` ir komentaro `id` (pirmas naujas komentaras gauna `6`). Po kelių sekundžių:
+   Atsakymas iškart grąžina `"triageStatus": "PENDING"` ir komentaro `id` (švarioje duomenų bazėje pirmas naujas komentaras gauna `6`). Po kelių sekundžių:
    ```bash
    curl localhost:8080/comments/6 -H "X-Tenant-Id: 1"
    curl localhost:8080/tickets -H "X-Tenant-Id: 1"
