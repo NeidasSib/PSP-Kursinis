@@ -7,6 +7,7 @@ Sistema skirta nedidelio programinio produkto palaikymo komandai: ji automatišk
 ## Dokumentai
 
 - [I dalis: projektavimo dokumentas](docs/1-etapo-projektavimo-dokumentas.md)
+- [III dalis: architektūros dokumentas](docs/3-etapo-architekturos-dokumentas.md)
 - [III dalis: kokybės atributo (patikimumo) bandymas ir rezultatai](docs/3-etapo-patikimumo-bandymas.md)
 
 ## Struktūra
