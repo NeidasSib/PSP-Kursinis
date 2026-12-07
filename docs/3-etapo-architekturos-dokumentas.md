@@ -19,7 +19,7 @@ Sistema iškart grąžina `202` su būsena `PENDING`, o po kelių sekundžių ko
 
 ```mermaid
 flowchart LR
-    N["Darbuotojas<br/>(curl / bet kuris HTTP klientas)"] -->|"POST /comments<br/>Bearer JWT + tekstas"| SEC
+    N["Darbuotojas<br/>(naršyklės sąsaja arba curl)"] -->|"POST /comments<br/>Bearer JWT + tekstas"| SEC
     subgraph API["API konteineris (Spring Boot)"]
         SEC["Saugumas<br/>JWT patikra → CurrentUser<br/>(tenantId, rolė)"] --> C["CommentController"]
         C -->|"tenantId iš žetono, tekstas"| CS["CommentService<br/>1 taisyklė, išsaugo PENDING"]
@@ -55,7 +55,7 @@ Antras sprendimas – `AiClient` sąsaja. `TriageService` nežino, kokia AI pasl
 
 **Nedidelis pakeitimas ir testas** Toks pakeitimas jau atliktas kaip antro kokybės atributo bandymas (žr. „Papildomų balų įrodymai“): 7 taisyklė „sąskaitų problema negauna `LOW` prioriteto“ pridėta nauja klase `BillingPriorityRule implements TicketRule` su `@Component`, o esamas kodas nepakeistas nė viena eilute. Jei per gynimą būtų paprašyta kito pakeitimo, pvz., „`BUG` užklausa, kurios santraukoje minimas užstrigimas (*crash*), gauna `HIGH`“, elgčiausi taip pat: nauja klasė `CrashPriorityRule` paketyje `triage`, `TriageService` ir kitos taisyklės nesikeičia. Vienetų testas: įvestis `TicketDraft("Login crash", BUG, MEDIUM, "App crashes after login.")` → laukiamas `HIGH`; `BUG` be žodžio *crash* → prioritetas nepakinta; `FEATURE` juodraštis nepakinta. Esami testai turi praeiti nepakeisti.
 
-**II etapo testai ir šio sprendimo įrodymai** Per gynimą paleidžiami visi testai (`cd backend/triage-service && ./mvnw test`, 49 testai). II etapo pagrindinio modulio testai (`TriageServiceTest`, `TriageResponseParserTest`) rodo, kad pagrindinė funkcija tebeveikia. III etapo sprendimą tikrina:
+**II etapo testai ir šio sprendimo įrodymai** Per gynimą paleidžiami visi testai (`cd backend/triage-service && ./mvnw test`, 51 testas). II etapo pagrindinio modulio testai (`TriageServiceTest`, `TriageResponseParserTest`) rodo, kad pagrindinė funkcija tebeveikia. III etapo sprendimą tikrina:
 
 - `TriageServiceTest.conflict_featurePriorityFollowsOrganisationSetting` – organizacijos nustatymas `MEDIUM` pakeičia AI pasiūlytą `HIGH`;
 - `TenantSettingsTest.sameCommentGetsDifferentPriorityInEachOrganisation` – visas kelias per API: tas pats komentaras Acme gauna `LOW`, Globex – `MEDIUM`;
@@ -118,14 +118,14 @@ Paleidžiami du konteineriai: `db` (PostgreSQL 17) ir `api`. „Docker Compose�
 | Asinchroninis rūšiavimas „atskirame gijų telkinyje“ | Įgyvendinta: 10 gijų telkinys, pilnai eilei – `FAILED` | Sprendimas pasiteisino: bandymu parodyta, kad su 2 gijomis 90 s kriterijus nepasiekiamas, o su 10 – pasiekiamas su atsarga |
 | Kokybės atributo bandymas: režimai 503, 40 s, beprasmis tekstas | Tie patys režimai ir kriterijai, bet 40 s režimas paskutinis | Kad neužbaigti 40 s kreipiniai nepaveiktų kitų režimų matavimų. Atributas ir tikslai nepakeisti |
 | Verslo taisyklės 1–6 | Pridėta 7 taisyklė: `BILLING` užklausa negauna `LOW` prioriteto | Antro kokybės atributo (plečiamumo) bandymas: taisyklė pridėta nauja klase, nekeičiant esamo kodo |
-| „Next.js“ naudotojo sąsaja | Sąsajos nėra; sistema naudojama per REST API (`curl` komandos README) | Užduotis leidžia API, o laikas skirtas III etapo reikalavimams. Pasekmė: demonstracija vyksta komandine eilute |
+| „Next.js“ naudotojo sąsaja | Paprasta naršyklės sąsaja: vienas statinis puslapis (HTML, CSS, JavaScript), kurį pateikia tas pats serveris. Komentaro forma, komentarų ir užklausų sąrašai su atnaujinimu kas 2 s, užklausos prioriteto ir organizacijos nustatymų keitimas | Laikas skirtas II ir III etapų reikalavimams, todėl atskiras „Next.js“ projektas su savo paleidimu ir konteineriu atsisakytas. I etapo sąsajos funkcijos išliko, o sistema paleidžiama ta pačia komanda. Sąsaja naudoja tik REST API, visas patikras atlieka serveris (pvz., darbuotojo nustatymų keitimas – `403`). Viskas daroma ir `curl` komandomis |
 
 ### AI panaudojimas
 
 | Įrankis ir užduotis | Kas sugeneruota ir panaudota | Ką atmečiau ar perrašiau ir kodėl | Kaip patikrinau |
 | --- | --- | --- | --- |
-| „Claude Code“ – II ir III etapų kodo rašymas pagal I etapo taisykles | Didžioji dalis serverio kodo: modulio klasės, saugumas, migracijos, Docker failai | Sprendimus priėmiau pats: neįgyvendinti sąsajos, pereiti prie „Maven“, naudoti „LM Studio“ su jau įdiegtu modeliu, o ne siūlytą atsisiųsti „Llama 3.1 8B“ | Peržiūrėjau kodą; kiekvieną etapą paleidau `./mvnw test` ir Docker aplinkoje, rankiniu būdu patikrinau API `curl` užklausomis |
-| „Claude Code“ – testai | Testų kodas | Laukiami rezultatai paimti iš I etapo dokumento scenarijų lentelės, o ne iš įgyvendinimo | Visi 49 testai praeina; III etapo testai tikrina tikslius kodus (`403`, `404`, `401`) ir prioritetus |
+| „Claude Code“ – II ir III etapų kodo rašymas pagal I etapo taisykles | Didžioji dalis serverio kodo: modulio klasės, saugumas, migracijos, Docker failai | Sprendimus priėmiau pats: vietoje „Next.js“ – vienas statinis puslapis, pereiti prie „Maven“, naudoti „LM Studio“ su jau įdiegtu modeliu, o ne siūlytą atsisiųsti „Llama 3.1 8B“ | Peržiūrėjau kodą; kiekvieną etapą paleidau `./mvnw test` ir Docker aplinkoje, rankiniu būdu patikrinau API `curl` užklausomis ir naršyklės sąsaja |
+| „Claude Code“ – testai | Testų kodas | Laukiami rezultatai paimti iš I etapo dokumento scenarijų lentelės, o ne iš įgyvendinimo | Praeina visi testai (51); III etapo testai tikrina tikslius kodus (`403`, `404`, `401`) ir prioritetus |
 | „Claude Code“ – nestabilaus patikimumo bandymo priežasties paieška | Pasiūlymas pakeisti AI kliento HTTP biblioteką | Pirmas pakeitimas (numatytasis „Java“ `HttpClient`) pablogino rezultatą dėl HTTP/2 – atmestas, nurodytas HTTP/1.1 | Bandymą paleidau 21 kartą; vieną nepaaiškintą nesėkmę aprašiau, o ne nuslėpiau |
 | „Claude Code“ – AI modelio pritaikymas | Pasiūlymas išjungti modelio samprotavimą (`reasoning_effort: none`) | Atmesti kiti būdai (`/no_think` užklausoje, `chat_template_kwargs`), nes su šiuo modeliu neveikė | Išbandžiau 4 būdus; su pasirinktu – 6 iš 6 teisingų sprendimų, 2–6 s |
 | „Claude Code“ – README ir šio dokumento juodraštis | Dokumentų struktūra ir tekstas | Patikslinau ir patikrinau teiginius | Kiekvieną skaičių sutikrinau su testų ir bandymų išvestimi |

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Komentarų rūšiavimas</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top-bar">
+    <h1>Komentarų rūšiavimas</h1>
+    <div id="user-bar" class="user-bar" hidden>
+        <span id="user-info"></span>
+        <button id="logout" type="button" class="secondary">Atsijungti</button>
+    </div>
+</header>
+
+<main>
+    <section id="login-view" class="card narrow">
+        <h2>Prisijungimas</h2>
+        <form id="login-form">
+            <label>El. paštas <input name="email" type="email" value="agent@acme.test" required></label>
+            <label>Slaptažodis <input name="password" type="password" value="demo1234" required></label>
+            <button type="submit">Prisijungti</button>
+            <p class="error" id="login-error" role="alert"></p>
+        </form>
+        <p class="hint">Pavyzdiniai naudotojai: <code>admin@acme.test</code>, <code>agent@acme.test</code>,
+            <code>admin@globex.test</code>, <code>agent@globex.test</code>; slaptažodis <code>demo1234</code>.</p>
+    </section>
+
+    <div id="app-view" hidden>
+        <div class="columns">
+            <section class="card">
+                <h2>Naujas komentaras</h2>
+                <form id="comment-form">
+                    <textarea name="text" rows="3" maxlength="500" placeholder="Pvz.: The app crashes after login."></textarea>
+                    <div class="form-row">
+                        <span class="hint"><span id="char-count">0</span>/500</span>
+                        <button type="submit">Pateikti</button>
+                    </div>
+                    <p class="error" id="comment-error" role="alert"></p>
+                </form>
+            </section>
+
+            <section class="card">
+                <h2>Organizacijos nustatymai</h2>
+                <form id="settings-form" class="form-row">
+                    <label>Funkcijų prašymų (<code>FEATURE</code>) prioritetas
+                        <select name="featurePriority">
+                            <option>LOW</option>
+                            <option>MEDIUM</option>
+                            <option>HIGH</option>
+                        </select>
+                    </label>
+                    <button type="submit">Išsaugoti</button>
+                </form>
+                <p class="hint">Keisti gali tik administratorius – tai tikrina serveris.</p>
+                <p class="error" id="settings-error" role="alert"></p>
+                <p class="success" id="settings-saved" role="status"></p>
+            </section>
+        </div>
+
+        <section class="card">
+            <h2>Komentarai</h2>
+            <table>
+                <thead><tr><th>#</th><th>Komentaras</th><th>Būsena</th><th>Pateiktas</th></tr></thead>
+                <tbody id="comments"></tbody>
+            </table>
+        </section>
+
+        <section class="card">
+            <h2>Užklausos</h2>
+            <table>
+                <thead><tr><th>#</th><th>Pavadinimas ir santrauka</th><th>Kategorija</th><th>Prioritetas</th><th>Komentaras</th></tr></thead>
+                <tbody id="tickets"></tbody>
+            </table>
+            <p class="error" id="tickets-error" role="alert"></p>
+        </section>
+    </div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

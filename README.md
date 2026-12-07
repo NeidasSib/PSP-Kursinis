@@ -25,6 +25,7 @@ backend/triage-service/      Spring Boot REST API
     model/ repository/ dto/  Duomenų modelis, prieiga prie DB, API objektai
   src/main/resources/
     application.properties   Konfigūracija (reikšmės imamos iš aplinkos kintamųjų)
+    static/                  Naršyklės sąsaja: index.html, app.js, styles.css
     db/migration/            Duomenų bazės schema ir pavyzdiniai duomenys (Flyway)
   pom.xml, mvnw              Maven projektas ir paleidimo skriptas
 ```
@@ -77,7 +78,7 @@ Abi paslaugos naudoja tą patį pokalbio (*chat completions*) API formatą, tod�
 docker compose up --build
 ```
 
-API veikia adresu `http://localhost:8080`. Pirmą kartą paleidžiant duomenų bazės schema ir pavyzdiniai duomenys sukuriami automatiškai, o vėliau duomenys išlieka tarp paleidimų. Sustabdyti: `docker compose down`; išvalyti duomenų bazę ir pradėti iš naujo: `docker compose down -v`.
+Naršyklės sąsaja ir API veikia adresu `http://localhost:8080`. Pirmą kartą paleidžiant duomenų bazės schema ir pavyzdiniai duomenys sukuriami automatiškai, o vėliau duomenys išlieka tarp paleidimų. Sustabdyti: `docker compose down`; išvalyti duomenų bazę ir pradėti iš naujo: `docker compose down -v`.
 
 **Be Docker** (naudojama H2 duomenų bazė atmintyje, duomenys neišlieka):
 
@@ -87,6 +88,17 @@ cd backend/triage-service
 ```
 
 „Windows“ sistemoje vietoje `./mvnw` naudokite `mvnw.cmd`.
+
+### Naršyklės sąsaja
+
+Atidarykite `http://localhost:8080` ir prisijunkite vienu iš pavyzdinių naudotojų. Sąsaja – vienas statinis puslapis (`src/main/resources/static`), kurį pateikia tas pats serveris; ji naudoja tik žemiau aprašytą REST API:
+
+- komentaro forma (`POST /comments`) – komentaras iškart atsiranda sąraše su būsena „Apdorojama“;
+- komentarų ir užklausų sąrašai, kurie atnaujinami kas 2 s, kol rūšiavimas baigiasi;
+- užklausos prioriteto keitimas sąraše (`PATCH /tickets/{id}`);
+- organizacijos nustatymai (`PUT /settings`): darbuotojui serveris atsako `403`, ir sąsaja tai parodo.
+
+Visas teisių ir organizacijos patikras atlieka serveris; sąsaja tik rodo jo atsakymus. Žetonas laikomas naršyklės skirtuko atmintyje (`sessionStorage`).
 
 ## Testai
 
@@ -108,6 +120,7 @@ Rezultatai: `target/surefire-reports/`. Testai AI paslaugos nenaudoja – jos at
 | `FeaturePriorityRuleTest` | 5 taisyklę atskirai nuo likusio modulio |
 | `BillingPriorityRuleTest`, `BillingPriorityRuleApiTest` | 7 taisyklę: atskirai ir per visą programą (naują taisyklę pagrindinis modulis pritaiko be pakeitimų, 5 taisyklė veikia kaip anksčiau) |
 | `ChatCompletionsClientTest` | AI klientą su abiem paslaugomis: „Hugging Face“ siunčiamas raktas, „LM Studio“ – be rakto ir su `reasoning_effort: none`; be privalomo rakto paslauga nekviečiama; klaida grąžina „nėra rezultato“ |
+| `WebPageTest` | Naršyklės sąsajos failai pasiekiami be prisijungimo, o duomenys – tik su žetonu |
 | `AuthTest` | Prisijungimą: teisingi duomenys grąžina žetoną su organizacija ir role, neteisingi – `401`; užklausa be žetono ar su suklastotu žetonu atmetama |
 
 ### Kokybės atributo bandymas
@@ -170,7 +183,7 @@ Kiekvienas komentaras ir užklausa turi `tenantId`, o visos duomenų bazės užk
 
 ## API
 
-Visiems keliams, išskyrus `POST /auth/login`, reikia antraštės `Authorization: Bearer <žetonas>`.
+Visiems keliams, išskyrus `POST /auth/login` ir naršyklės sąsajos failus, reikia antraštės `Authorization: Bearer <žetonas>`.
 
 | Metodas ir kelias | Aprašymas |
 |---|---|
@@ -187,7 +200,7 @@ Visiems keliams, išskyrus `POST /auth/login`, reikia antraštės `Authorization
 
 ## Demonstravimo žingsniai
 
-Paleidus sistemą su veikiančia AI paslauga (`docker compose up --build`, žr. „AI paslaugos pasirinkimas“):
+Paleidus sistemą su veikiančia AI paslauga (`docker compose up --build`, žr. „AI paslaugos pasirinkimas“). Tuos pačius veiksmus galima atlikti ir naršyklės sąsajoje `http://localhost:8080`; žemiau – `curl` komandos:
 
 1. Prisijungti kaip Acme darbuotojas ir išsaugoti žetoną:
    ```bash

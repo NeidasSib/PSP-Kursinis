@@ -36,6 +36,9 @@ public class SecurityConfig {
 
     private static final int MIN_SECRET_BYTES = 32;
 
+    /** The browser interface itself holds no data; it calls the protected API with the token after login. */
+    private static final String[] WEB_PAGE_FILES = {"/", "/index.html", "/app.js", "/styles.css"};
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -43,6 +46,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, WEB_PAGE_FILES).permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer

@@ -1,0 +1,181 @@
+:root {
+    --text: #1f2933;
+    --muted: #616e7c;
+    --border: #d9dee3;
+    --background: #f5f7f9;
+    --surface: #ffffff;
+    --accent: #2f5bd3;
+    --error: #b42318;
+    --success: #1a7f37;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--text);
+    background: var(--background);
+}
+
+body {
+    margin: 0;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+h1 {
+    font-size: 1.25rem;
+    margin: 0;
+}
+
+h2 {
+    font-size: 1rem;
+    margin: 0 0 12px;
+}
+
+main {
+    max-width: 1100px;
+    margin: 24px auto;
+    padding: 0 16px;
+}
+
+.user-bar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    color: var(--muted);
+}
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+}
+
+.narrow {
+    max-width: 420px;
+    margin: 48px auto;
+}
+
+.columns {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 16px;
+}
+
+form label {
+    display: block;
+    margin-bottom: 12px;
+}
+
+input, textarea, select {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 4px;
+    padding: 8px;
+    font: inherit;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+.form-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-top: 8px;
+}
+
+.form-row label {
+    flex: 1;
+    margin-bottom: 0;
+}
+
+button {
+    font: inherit;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #ffffff;
+    cursor: pointer;
+}
+
+button.secondary {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--border);
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    text-align: left;
+    padding: 8px;
+    border-top: 1px solid var(--border);
+    vertical-align: top;
+}
+
+th {
+    color: var(--muted);
+    font-weight: 600;
+    border-top: none;
+}
+
+td select {
+    width: auto;
+    margin: 0;
+    padding: 4px;
+}
+
+.summary {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.status {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.status-PENDING { background: #fff4d6; color: #8a5a00; }
+.status-TICKET_CREATED { background: #dcf3e3; color: var(--success); }
+.status-NO_TICKET { background: #e8ecf0; color: var(--muted); }
+.status-FAILED { background: #fde4e1; color: var(--error); }
+
+.hint {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.error {
+    color: var(--error);
+    min-height: 1em;
+    margin: 8px 0 0;
+}
+
+.success {
+    color: var(--success);
+    margin: 4px 0 0;
+}
+
+@media (max-width: 720px) {
+    .columns {
+        grid-template-columns: 1fr;
+    }
+}
