@@ -21,6 +21,7 @@ backend/triage-service/      Spring Boot REST API
     application.properties   Konfigūracija
     data.sql                 Pavyzdiniai klientai ir duomenys
   .env.example               Konfigūracijos pavyzdys be tikro rakto
+  pom.xml, mvnw              Maven projektas ir paleidimo skriptas
 ```
 
 ## Reikalingi įrankiai
@@ -28,7 +29,7 @@ backend/triage-service/      Spring Boot REST API
 | Įrankis | Versija | Pastaba |
 |---|---|---|
 | JDK | 25 | Pvz., OpenJDK 25.0.1 |
-| Gradle | 9.4.0 | Atskirai diegti nereikia, naudojamas `gradlew` |
+| Maven | 3.9.15 | Atskirai diegti nereikia, naudojamas `mvnw` (Maven Wrapper) |
 | Spring Boot | 4.0.4 | Atsiunčiama automatiškai |
 | H2 | duomenų bazė atmintyje | Atskirai diegti nereikia |
 | Hugging Face API raktas | – | Reikia tik tikram AI veikimui; testams nereikia |
@@ -52,19 +53,19 @@ Kiti nustatymai (`src/main/resources/application.properties`): `huggingface.mode
 
 ```bash
 cd backend/triage-service
-./gradlew bootRun
+./mvnw spring-boot:run
 ```
 
-API veikia adresu `http://localhost:8080`. „Windows“ sistemoje vietoje `./gradlew` naudokite `gradlew.bat`.
+API veikia adresu `http://localhost:8080`. „Windows“ sistemoje vietoje `./mvnw` naudokite `mvnw.cmd`.
 
 ## Testai
 
 ```bash
 cd backend/triage-service
-./gradlew test
+./mvnw test
 ```
 
-Ataskaita: `build/reports/tests/test/index.html`. Testai AI paslaugos nenaudoja – jos atsakymai imituojami, todėl rezultatai pakartojami.
+Rezultatai: `target/surefire-reports/`. Testai AI paslaugos nenaudoja – jos atsakymai imituojami, todėl rezultatai pakartojami.
 
 | Testų klasė | Ką tikrina |
 |---|---|

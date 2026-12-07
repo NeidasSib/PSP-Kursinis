@@ -11,8 +11,8 @@
 .env.*
 !.env.example
 
-# Java / Gradle
-.gradle/
+# Java / Maven
+target/
 build/
 out/
 *.class
