@@ -33,7 +33,7 @@ public class TriageService {
     private final TenantSettingsService settingsService;
     private final List<TicketRule> ticketRules;
 
-    @Async
+    @Async(TriageExecutorConfig.TRIAGE_EXECUTOR)
     public void triageAsync(Long commentId) {
         triage(commentId);
     }

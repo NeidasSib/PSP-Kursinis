@@ -24,10 +24,16 @@ services:
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-triage}
       DB_USER: ${POSTGRES_USER:-triage}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-triage}
+      AI_PROVIDER: ${AI_PROVIDER:-huggingface}
       HF_API_KEY: ${HF_API_KEY:-}
       HF_MODEL: ${HF_MODEL:-meta-llama/Llama-3.1-8B-Instruct:fastest}
+      # LM Studio runs on this computer, outside Docker: reached through host.docker.internal
+      LMSTUDIO_URL: ${LMSTUDIO_URL:-http://host.docker.internal:1234/v1/chat/completions}
+      LMSTUDIO_MODEL: ${LMSTUDIO_MODEL:-prism-ml/bonsai-27b}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (see .env.example)}
       JWT_LIFETIME: ${JWT_LIFETIME:-1h}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${API_PORT:-8080}:8080"
 

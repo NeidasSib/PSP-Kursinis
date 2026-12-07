@@ -7,6 +7,7 @@ Sistema skirta nedidelio programinio produkto palaikymo komandai: ji automatišk
 ## Dokumentai
 
 - [I dalis: projektavimo dokumentas](docs/1-etapo-projektavimo-dokumentas.md)
+- [III dalis: kokybės atributo (patikimumo) bandymas ir rezultatai](docs/3-etapo-patikimumo-bandymas.md)
 
 ## Struktūra
 
@@ -17,7 +18,7 @@ backend/triage-service/      Spring Boot REST API
   Dockerfile                 API konteinerio vaizdas
   src/main/java/org/neidas/triage/
     triage/                  Pagrindinis modulis: TriageService ir jo taisyklės
-    ai/                      AiClient sąsaja ir Hugging Face klientas
+    ai/                      AiClient sąsaja ir klientas (Hugging Face arba LM Studio)
     controller/ service/     REST valdikliai ir servisai (klientų atskyrimas)
     model/ repository/ dto/  Duomenų modelis, prieiga prie DB, API objektai
   src/main/resources/
@@ -35,7 +36,7 @@ backend/triage-service/      Spring Boot REST API
 | Maven | 3.9.15 | Atskirai diegti nereikia, naudojamas `mvnw` (Maven Wrapper) |
 | Spring Boot | 4.0.4 | Atsiunčiama automatiškai |
 | PostgreSQL | 17 | Paleidžiama konteineryje; testuose ir be Docker naudojama H2 atmintyje |
-| Hugging Face API raktas | – | Reikia tik tikram AI veikimui; testams nereikia |
+| AI paslauga | „Hugging Face“ raktas **arba** „LM Studio“ 0.3+ su įkeltu modeliu | Reikia tik tikram AI veikimui; testams nereikia |
 
 ## Konfigūracija
 
@@ -47,8 +48,11 @@ cp .env.example .env
 
 | Kintamasis | Paskirtis |
 |---|---|
+| `AI_PROVIDER` | Kuri AI paslauga naudojama: `huggingface` (numatytoji) arba `lmstudio` |
 | `HF_API_KEY` | „Hugging Face“ prieigos raktas (<https://huggingface.co/settings/tokens>, leidimas *Make calls to Inference Providers*) |
-| `HF_MODEL` | Naudojamas modelis (numatytasis `meta-llama/Llama-3.1-8B-Instruct`) |
+| `HF_MODEL` | „Hugging Face“ modelis (numatytasis `meta-llama/Llama-3.1-8B-Instruct`) |
+| `LMSTUDIO_MODEL` | „LM Studio“ modelio identifikatorius (numatytasis `prism-ml/bonsai-27b`) |
+| `LMSTUDIO_URL` | „LM Studio“ serverio adresas; reikia tik paleidžiant be Docker (`http://localhost:1234/v1/chat/completions`) |
 | `JWT_SECRET` | Prisijungimo žetonų (JWT) pasirašymo raktas, ne trumpesnis nei 32 simboliai. **Privalomas** |
 | `JWT_LIFETIME` | Kiek laiko galioja žetonas (numatytasis `1h`) |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Duomenų bazės pavadinimas ir prisijungimo duomenys |
@@ -57,6 +61,13 @@ cp .env.example .env
 Failas `.env` į repozitoriją nekeliamas. „Docker Compose“ jį perskaito automatiškai ir perduoda reikšmes konteineriams (`docker-compose.yml`, `environment` skiltys). API konteineris duomenų bazės adresą gauna kintamuoju `DB_URL`, AI raktą – `HF_API_KEY`, žetonų raktą – `JWT_SECRET`. Paleidžiant be Docker, `.env` failą perskaito pati programa.
 
 Be rakto sistema pasileidžia, tačiau kiekvienas naujas komentaras gauna būseną `FAILED` – taip galima parodyti AI paslaugos nepasiekiamumo atvejį.
+
+### AI paslaugos pasirinkimas
+
+Abi paslaugos naudoja tą patį pokalbio (*chat completions*) API formatą, todėl jas aptarnauja ta pati klasė `ChatCompletionsClient`; skiriasi tik nustatymai (`application.properties`, `ai.providers.*`).
+
+- **Hugging Face** (`AI_PROVIDER=huggingface`): reikia `HF_API_KEY` ir paskyroje esančių „Inference Providers“ kreditų.
+- **LM Studio** (`AI_PROVIDER=lmstudio`): modelis veikia šiame kompiuteryje, raktas nereikalingas. LM Studio programoje įkelkite modelį ir paleiskite serverį (*Developer* skiltis, prievadas 1234), arba komandomis `lms server start` ir `lms load prism-ml/bonsai-27b`. Docker konteineris serverį pasiekia adresu `host.docker.internal`. „Mąstantiems“ modeliams siunčiama `reasoning_effort: none`, kad atsakytų iškart. Modelį verta įkelti prieš demonstraciją – pirmasis kreipinys su neįkeltu modeliu gali užtrukti ilgiau nei 30 s laiko riba.
 
 ## Paleidimas
 
@@ -93,7 +104,19 @@ Rezultatai: `target/surefire-reports/`. Testai AI paslaugos nenaudoja – jos at
 | `TenantSettingsTest` | Roles ir kliento nustatymus: `AGENT` negali keisti nustatymų (`403`), `ADMIN` gali; tas pats komentaras Acme ir Globex organizacijose gauna skirtingą prioritetą |
 | `TicketUpdateTest` | Užklausos keitimą: savos organizacijos užklausą pakeisti galima, kitos organizacijos – ne (`404`, įrašas nepakinta) |
 | `FeaturePriorityRuleTest` | 5 taisyklę atskirai nuo likusio modulio |
+| `ChatCompletionsClientTest` | AI klientą su abiem paslaugomis: „Hugging Face“ siunčiamas raktas, „LM Studio“ – be rakto ir su `reasoning_effort: none`; be privalomo rakto paslauga nekviečiama; klaida grąžina „nėra rezultato“ |
 | `AuthTest` | Prisijungimą: teisingi duomenys grąžina žetoną su organizacija ir role, neteisingi – `401`; užklausa be žetono ar su suklastotu žetonu atmetama |
+
+### Kokybės atributo bandymas
+
+Patikimumo bandymas (`AiOutageReliabilityTest`) paleidžia visą programą, AI paslaugą pakeičia „WireMock“ imitacija ir trimis gedimo režimais (HTTP 503, beprasmis atsakymas, neatsako 40 s) vienu metu pateikia po 10 komentarų. Trunka apie 40 s, todėl įprastame `./mvnw test` neleidžiamas:
+
+```bash
+cd backend/triage-service
+./mvnw test -Preliability
+```
+
+Rezultatai išvedami į konsolę ir `target/reliability-report.md`. Sėkmės kriterijai, sąlygos ir faktiniai rezultatai – [docs/3-etapo-patikimumo-bandymas.md](docs/3-etapo-patikimumo-bandymas.md).
 
 ## Pagrindinis modulis
 
@@ -106,7 +129,7 @@ Rezultatai: `target/surefire-reports/`. Testai AI paslaugos nenaudoja – jos at
 | 3. Sprendimo `TICKET` / `NO_TICKET` atpažinimas, kitaip `FAILED` | `TriageResponseParser.parseDecision` |
 | 4. Kategorijos ir prioriteto tikrinimas; be pavadinimo ir santraukos – `FAILED` | `TriageResponseParser.parseTicket` |
 | 5. `FEATURE` užklausos prioritetą nustato organizacijos nustatymas `featurePriority` (numatytasis `LOW`), nepriklausomai nuo AI pasiūlymo | `FeaturePriorityRule` (taikoma per `TicketRule` sąsają) |
-| 6. AI klaida ar laiko riba (5 s / 30 s) – `FAILED` | `HuggingFaceClient`, `TriageService` |
+| 6. AI klaida ar laiko riba (5 s / 30 s) – `FAILED` | `ChatCompletionsClient`, `TriageService` |
 
 Komentaras išsaugomas iškart (būsena `PENDING`), o rūšiavimas vyksta fone. Verslo taisyklės, taikomos užklausai prieš ją išsaugant, yra atskiros `TicketRule` sąsajos realizacijos: `TriageService` jas visas pritaiko iš eilės, todėl naują taisyklę galima pridėti nauja klase, nekeičiant esamų.
 
@@ -148,7 +171,7 @@ Visiems keliams, išskyrus `POST /auth/login`, reikia antraštės `Authorization
 
 ## Demonstravimo žingsniai
 
-Paleidus sistemą su API raktu (`docker compose up --build`):
+Paleidus sistemą su veikiančia AI paslauga (`docker compose up --build`, žr. „AI paslaugos pasirinkimas“):
 
 1. Prisijungti kaip Acme darbuotojas ir išsaugoti žetoną:
    ```bash
@@ -168,7 +191,7 @@ Paleidus sistemą su API raktu (`docker compose up --build`):
 3. Užklausos nereikia: pateikite `{"text": "Great app, love it!"}` – būsena `NO_TICKET`, nauja užklausa nesukuriama.
 4. Taisyklių konfliktas: pateikite `{"text": "Love the app, but please add dark mode"}` – užklausa `FEATURE` su prioritetu `LOW`.
 5. Netinkama įvestis: pateikite `{"text": "   "}` arba ilgesnį nei 500 simbolių tekstą – `400 Bad Request`.
-6. AI klaida: sustabdykite sistemą, pašalinkite `HF_API_KEY` reikšmę iš `.env`, paleiskite iš naujo ir pateikite komentarą – būsena `FAILED`, užklausa nesukuriama.
+6. AI klaida: sustabdykite LM Studio serverį (`lms server stop`) arba, naudodami „Hugging Face“, pašalinkite `HF_API_KEY` reikšmę iš `.env` ir paleiskite sistemą iš naujo. Pateiktas komentaras gauna būseną `FAILED`, užklausa nesukuriama. Vėl paleidus LM Studio serverį, kitas komentaras apdorojamas be sistemos paleidimo iš naujo.
 7. Klientų atskyrimas – Globex darbuotojas bando perskaityti Acme užklausą, nurodęs jos ID:
    ```bash
    GLOBEX=$(curl -s -X POST localhost:8080/auth/login -H "Content-Type: application/json" -d '{"email": "agent@globex.test", "password": "demo1234"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')

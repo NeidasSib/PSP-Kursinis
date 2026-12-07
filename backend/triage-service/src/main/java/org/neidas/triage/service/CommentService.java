@@ -4,10 +4,12 @@ import lombok.RequiredArgsConstructor;
 import org.neidas.triage.dto.CommentRequest;
 import org.neidas.triage.dto.CommentResponse;
 import org.neidas.triage.model.Comment;
+import org.neidas.triage.model.TriageStatus;
 import org.neidas.triage.repository.CommentRepository;
 import org.neidas.triage.triage.TriageService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,7 +25,13 @@ public class CommentService {
     /** Saves the comment first, then triages it in the background, so the caller gets PENDING at once. */
     public CommentResponse submit(Long tenantId, CommentRequest request) {
         Comment saved = commentRepository.save(new Comment(tenantId, request.text()));
-        triageService.triageAsync(saved.getId());
+        try {
+            triageService.triageAsync(saved.getId());
+        } catch (TaskRejectedException e) {
+            // The triage queue is full: the comment is kept, but marked FAILED instead of staying PENDING forever.
+            saved.setTriageStatus(TriageStatus.FAILED);
+            saved = commentRepository.save(saved);
+        }
         return CommentResponse.from(saved);
     }
 
