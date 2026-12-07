@@ -17,6 +17,7 @@ import org.neidas.triage.model.TriageStatus;
 import org.neidas.triage.repository.CommentRepository;
 import org.neidas.triage.repository.TicketRepository;
 import org.neidas.triage.service.TenantSettingsService;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Optional;
@@ -50,7 +51,7 @@ class TriageServiceTest {
 
     private Comment givenComment(String text) {
         Comment comment = new Comment(TENANT_ID, text);
-        comment.setId(COMMENT_ID);
+        ReflectionTestUtils.setField(comment, "id", COMMENT_ID);
         when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
         return comment;
     }

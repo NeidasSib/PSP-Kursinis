@@ -18,7 +18,7 @@ import java.util.Optional;
 
 /**
  * Main module. Gives a saved comment its final status and, when needed, creates a checked ticket.
- * Possible outcomes: TICKET_CREATED, NO_TICKET or FAILED.
+ * Possible outcomes: {@link TriageStatus#TICKET_CREATED}, {@link TriageStatus#NO_TICKET} or {@link TriageStatus#FAILED}.
  */
 @Slf4j
 @Service
@@ -33,11 +33,22 @@ public class TriageService {
     private final TenantSettingsService settingsService;
     private final List<TicketRule> ticketRules;
 
+    /**
+     * Triages the comment on the separate triage thread pool, so the caller does not wait for the AI service.
+     *
+     * @param commentId ID of a comment that is already saved
+     */
     @Async(TriageExecutorConfig.TRIAGE_EXECUTOR)
     public void triageAsync(Long commentId) {
         triage(commentId);
     }
 
+    /**
+     * Decides the comment's final status, creates the ticket if one is needed and saves the comment.
+     * Does nothing if the comment does not exist.
+     *
+     * @param commentId ID of a comment that is already saved
+     */
     public void triage(Long commentId) {
         commentRepository.findById(commentId).ifPresent(comment -> {
             comment.setTriageStatus(decideStatus(comment));
@@ -47,32 +58,34 @@ public class TriageService {
 
     private TriageStatus decideStatus(Comment comment) {
         try {
-            // Rule 6: no answer from the AI service means FAILED.
-            Optional<String> decisionAnswer = aiClient.complete(promptBuilder.decisionPrompt(comment.getText()));
-            if (decisionAnswer.isEmpty()) return TriageStatus.FAILED;
-
-            // Rule 3
-            switch (responseParser.parseDecision(decisionAnswer.get())) {
-                case NO_TICKET -> { return TriageStatus.NO_TICKET; }
-                case UNRECOGNISED -> { return TriageStatus.FAILED; }
-                case TICKET -> { /* continue with the second call */ }
-            }
-
-            Optional<String> ticketAnswer = aiClient.complete(promptBuilder.ticketPrompt(comment.getText()));
-            if (ticketAnswer.isEmpty()) return TriageStatus.FAILED;
-
-            // Rule 4
-            Optional<TicketDraft> draft = responseParser.parseTicket(ticketAnswer.get());
-            if (draft.isEmpty()) return TriageStatus.FAILED;
-
-            // Rule 5 and any other business rules, using the comment's organisation settings
-            TicketDraft checked = applyRules(draft.get(), settingsService.settingsFor(comment.getTenantId()));
-            ticketRepository.save(toTicket(comment, checked));
-            return TriageStatus.TICKET_CREATED;
+            return switch (askForDecision(comment)) {
+                case TICKET -> createTicket(comment);
+                case NO_TICKET -> TriageStatus.NO_TICKET;
+                case UNRECOGNISED -> TriageStatus.FAILED;
+            };
         } catch (RuntimeException e) {
             log.error("Triage of comment {} failed", comment.getId(), e);
             return TriageStatus.FAILED;
         }
+    }
+
+    /** First AI call. No answer at all (rule 6) is treated like an answer that is neither TICKET nor NO_TICKET (rule 3). */
+    private TriageDecision askForDecision(Comment comment) {
+        return aiClient.complete(promptBuilder.decisionPrompt(comment.getText()))
+                .map(responseParser::parseDecision)
+                .orElse(TriageDecision.UNRECOGNISED);
+    }
+
+    /** Second AI call. The fields are checked (rules 4 and 6), then the business rules decide the final values. */
+    private TriageStatus createTicket(Comment comment) {
+        Optional<TicketDraft> draft = aiClient.complete(promptBuilder.ticketPrompt(comment.getText()))
+                .flatMap(responseParser::parseTicket);
+        if (draft.isEmpty()) {
+            return TriageStatus.FAILED;
+        }
+        TicketDraft checked = applyRules(draft.get(), settingsService.settingsFor(comment.getTenantId()));
+        ticketRepository.save(toTicket(comment, checked));
+        return TriageStatus.TICKET_CREATED;
     }
 
     private TicketDraft applyRules(TicketDraft draft, TenantSettings settings) {
@@ -84,13 +97,7 @@ public class TriageService {
     }
 
     private static Ticket toTicket(Comment comment, TicketDraft draft) {
-        Ticket ticket = new Ticket();
-        ticket.setTenantId(comment.getTenantId());
-        ticket.setCommentId(comment.getId());
-        ticket.setTitle(draft.title());
-        ticket.setCategory(draft.category());
-        ticket.setPriority(draft.priority());
-        ticket.setSummary(draft.summary());
-        return ticket;
+        return new Ticket(comment.getTenantId(), comment.getId(),
+                draft.title(), draft.category(), draft.priority(), draft.summary());
     }
 }

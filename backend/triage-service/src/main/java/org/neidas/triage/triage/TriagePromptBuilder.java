@@ -50,16 +50,27 @@ public class TriagePromptBuilder {
             </comment>
             """;
 
+    /**
+     * @param commentText the raw comment
+     * @return the prompt asking whether the comment needs a ticket (answer TICKET or NO_TICKET)
+     */
     public String decisionPrompt(String commentText) {
         return DECISION_PROMPT.formatted(sanitise(commentText));
     }
 
+    /**
+     * @param commentText the raw comment
+     * @return the prompt asking for the ticket fields in a fixed line format
+     */
     public String ticketPrompt(String commentText) {
         return TICKET_PROMPT.formatted(sanitise(commentText));
     }
 
+    /** Removes the known manipulation phrases (rule 2). */
     String sanitise(String text) {
-        if (text == null) return "";
+        if (text == null) {
+            return "";
+        }
         String result = text;
         for (Pattern pattern : MANIPULATION_PATTERNS) {
             result = pattern.matcher(result).replaceAll("");

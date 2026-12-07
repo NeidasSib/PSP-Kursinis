@@ -7,27 +7,44 @@ import org.neidas.triage.model.Ticket;
 import org.neidas.triage.repository.TicketRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
-/** All reads and changes are limited to the tenant given by the caller. */
+/** Tickets of one tenant. Another tenant's ticket is "not found", exactly like a ticket that does not exist. */
 @Service
 @RequiredArgsConstructor
 public class TicketService {
 
     private final TicketRepository ticketRepository;
 
+    /**
+     * @param tenantId the caller's tenant
+     * @param pageable page, size and sort order
+     * @return one page of the tenant's tickets
+     */
     public Page<TicketResponse> getTickets(Long tenantId, Pageable pageable) {
         return ticketRepository.findAllByTenantId(tenantId, pageable).map(TicketResponse::from);
     }
 
+    /**
+     * @param tenantId the caller's tenant
+     * @param id       ticket ID
+     * @return the ticket
+     * @throws NotFoundException if there is no such ticket in this tenant
+     */
     public TicketResponse getTicket(Long tenantId, Long id) {
         return TicketResponse.from(findOwnTicket(tenantId, id));
     }
 
-    /** Another tenant's ticket is "not found", exactly like a ticket that does not exist. */
+    /**
+     * Changes the priority of one of the tenant's tickets.
+     *
+     * @param tenantId the caller's tenant
+     * @param id       ticket ID
+     * @param request  the new priority
+     * @return the changed ticket
+     * @throws NotFoundException if there is no such ticket in this tenant
+     */
     @Transactional
     public TicketResponse updateTicket(Long tenantId, Long id, TicketUpdateRequest request) {
         Ticket ticket = findOwnTicket(tenantId, id);
@@ -37,6 +54,6 @@ public class TicketService {
 
     private Ticket findOwnTicket(Long tenantId, Long id) {
         return ticketRepository.findByIdAndTenantId(id, tenantId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found: " + id));
+                .orElseThrow(() -> new NotFoundException("Ticket not found: " + id));
     }
 }

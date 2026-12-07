@@ -16,6 +16,8 @@ import java.time.Instant;
 @Service
 public class TokenService {
 
+    private static final String ISSUER = "triage-service";
+
     private final JwtEncoder jwtEncoder;
     private final Duration tokenLifetime;
 
@@ -24,10 +26,16 @@ public class TokenService {
         this.tokenLifetime = tokenLifetime;
     }
 
+    /**
+     * Issues a token with the user's ID as subject and their tenant and role as claims.
+     *
+     * @param user the user who has just logged in
+     * @return the signed JWT
+     */
     public String issue(AppUser user) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("triage-service")
+                .issuer(ISSUER)
                 .subject(user.getId().toString())
                 .issuedAt(now)
                 .expiresAt(now.plus(tokenLifetime))
@@ -38,6 +46,7 @@ public class TokenService {
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
 
+    /** @return how long an issued token stays valid ({@code JWT_LIFETIME}) */
     public Duration tokenLifetime() {
         return tokenLifetime;
     }

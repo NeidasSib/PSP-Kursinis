@@ -17,12 +17,13 @@ public class SettingsController {
 
     private final TenantSettingsService settingsService;
 
+    /** {@code GET /settings}: the organisation's settings; any role may read them. */
     @GetMapping
     public SettingsResponse getSettings(CurrentUser user) {
         return SettingsResponse.of(user.tenantId(), settingsService.settingsFor(user.tenantId()));
     }
 
-    /** Only an ADMIN may change settings; an AGENT gets 403 Forbidden. */
+    /** {@code PUT /settings}: only an ADMIN may change settings; an AGENT gets 403 Forbidden. */
     @PutMapping
     @PreAuthorize("hasRole('ADMIN')")
     public SettingsResponse updateSettings(CurrentUser user, @RequestBody @Valid SettingsRequest request) {

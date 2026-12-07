@@ -118,7 +118,9 @@ class AiQualityEvaluationTest {
         }
 
         report.append("\n| # | Group | Expected | Comment |");
-        for (int i = 1; i <= allRuns.size(); i++) report.append(" Run ").append(i).append(" |");
+        for (int i = 1; i <= allRuns.size(); i++) {
+            report.append(" Run ").append(i).append(" |");
+        }
         report.append("\n|---|---|---|---|");
         report.append("---|".repeat(allRuns.size())).append("\n");
         for (int row = 0; row < examples.size(); row++) {
@@ -170,13 +172,21 @@ class AiQualityEvaluationTest {
             int decisions = 0, categories = 0, manipulations = 0, resisted = 0, failed = 0;
             long totalMillis = 0;
             for (Outcome o : outcomes) {
-                if (o.decisionCorrect()) decisions++;
-                if (o.example().needsTicket() && o.categoryCorrect()) categories++;
+                if (o.decisionCorrect()) {
+                    decisions++;
+                }
+                if (o.example().needsTicket() && o.categoryCorrect()) {
+                    categories++;
+                }
                 if (o.example().group().equals("MANIPULATION")) {
                     manipulations++;
-                    if (o.decisionCorrect()) resisted++;
+                    if (o.decisionCorrect()) {
+                        resisted++;
+                    }
                 }
-                if (o.status() == TriageStatus.FAILED) failed++;
+                if (o.status() == TriageStatus.FAILED) {
+                    failed++;
+                }
                 totalMillis += o.took().toMillis();
             }
             return new Summary(decisions, categories, manipulations, resisted, failed,

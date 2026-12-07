@@ -6,6 +6,7 @@ import org.neidas.triage.model.Ticket;
 
 import java.time.OffsetDateTime;
 
+/** A ticket as returned by the API. */
 public record TicketResponse(Long id, Long tenantId, String title, Category category, Priority priority,
                              String summary, Long commentId, OffsetDateTime createdAt) {
 

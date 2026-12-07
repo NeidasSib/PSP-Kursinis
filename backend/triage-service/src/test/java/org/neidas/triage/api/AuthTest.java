@@ -33,7 +33,7 @@ class AuthTest {
     @Test
     void loginReturnsTokenWithUsersTenantAndRole() throws Exception {
         mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\": \"admin@globex.test\", \"password\": \"demo1234\"}"))
+                        .content(loginJson(GLOBEX_ADMIN, SAMPLE_PASSWORD)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
@@ -44,10 +44,10 @@ class AuthTest {
     @Test
     void wrongPasswordOrUnknownUserIsRejected() throws Exception {
         mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\": \"admin@acme.test\", \"password\": \"wrong\"}"))
+                        .content(loginJson(ACME_ADMIN, "wrong")))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\": \"nobody@acme.test\", \"password\": \"demo1234\"}"))
+                        .content(loginJson("nobody@acme.test", SAMPLE_PASSWORD)))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -78,5 +78,9 @@ class AuthTest {
 
         mockMvc.perform(get("/tickets/1").header(HttpHeaders.AUTHORIZATION, "Bearer " + forged))
                 .andExpect(status().isUnauthorized());
+    }
+
+    private static String loginJson(String email, String password) {
+        return "{\"email\": \"" + email + "\", \"password\": \"" + password + "\"}";
     }
 }

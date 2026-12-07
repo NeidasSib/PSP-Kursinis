@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
 
+/** Tickets. The API only uses the tenant-filtered queries. */
 public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     Page<Ticket> findAllByTenantId(Long tenantId, Pageable pageable);

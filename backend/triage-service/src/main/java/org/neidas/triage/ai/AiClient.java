@@ -2,11 +2,14 @@ package org.neidas.triage.ai;
 
 import java.util.Optional;
 
-/**
- * The only place the rest of the system talks to the language model through.
- * An empty result means "no result": the service failed, timed out or returned nothing usable.
- */
+/** Gateway to the language model. The rest of the system does not know which AI service is behind it. */
 public interface AiClient {
 
+    /**
+     * Sends one prompt and returns the model's text answer.
+     *
+     * @param prompt the full prompt
+     * @return the answer, or empty if the service failed, timed out or returned no usable text
+     */
     Optional<String> complete(String prompt);
 }

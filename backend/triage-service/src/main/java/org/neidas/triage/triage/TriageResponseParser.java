@@ -4,58 +4,90 @@ import org.neidas.triage.model.Category;
 import org.neidas.triage.model.Priority;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
-/** Turns free-text AI answers into checked values. Never trusts the answer as-is. */
+/** Turns free-text AI answers into checked values. Never trusts the answer as it is. */
 @Component
 public class TriageResponseParser {
 
     static final int MAX_TITLE_LENGTH = 120;
     static final int MAX_SUMMARY_LENGTH = 1000;
 
-    /** Rule 3: NO_TICKET wins, then TICKET; anything else is unrecognised. */
+    private static final String TITLE = "TITLE";
+    private static final String CATEGORY = "CATEGORY";
+    private static final String PRIORITY = "PRIORITY";
+    private static final String SUMMARY = "SUMMARY";
+
+    /**
+     * Rule 3: reads the answer to the decision prompt. NO_TICKET wins over TICKET.
+     *
+     * @param answer the model's answer, may be {@code null}
+     * @return {@link TriageDecision#UNRECOGNISED} if the answer contains neither word
+     */
     public TriageDecision parseDecision(String answer) {
         String normalised = answer == null ? "" : answer.strip().toUpperCase();
-        if (normalised.contains("NO_TICKET")) return TriageDecision.NO_TICKET;
-        if (normalised.contains("TICKET")) return TriageDecision.TICKET;
+        if (normalised.contains("NO_TICKET")) {
+            return TriageDecision.NO_TICKET;
+        }
+        if (normalised.contains("TICKET")) {
+            return TriageDecision.TICKET;
+        }
         return TriageDecision.UNRECOGNISED;
     }
 
     /**
-     * Rule 4: category and priority fall back to OTHER / MEDIUM.
-     * With neither a title nor a summary there is no ticket (empty result).
-     * If only one of them is present, it is used for the other as well.
+     * Rule 4: reads the {@code TITLE / CATEGORY / PRIORITY / SUMMARY} lines of the answer to the ticket prompt.
+     * A category or priority outside the allowed values becomes {@link Category#OTHER} / {@link Priority#MEDIUM}.
+     * If only the title or only the summary is present, it is used for both.
+     *
+     * @param answer the model's answer, may be {@code null}
+     * @return the checked draft, or empty if the answer has neither a title nor a summary
      */
     public Optional<TicketDraft> parseTicket(String answer) {
-        if (answer == null) return Optional.empty();
-
-        String title = null;
-        String summary = null;
-        String category = null;
-        String priority = null;
-        for (String line : answer.split("\\R")) {
-            String trimmed = line.strip();
-            String upper = trimmed.toUpperCase();
-            if (upper.startsWith("TITLE:")) title = valueAfterColon(trimmed);
-            else if (upper.startsWith("CATEGORY:")) category = valueAfterColon(trimmed);
-            else if (upper.startsWith("PRIORITY:")) priority = valueAfterColon(trimmed);
-            else if (upper.startsWith("SUMMARY:")) summary = valueAfterColon(trimmed);
+        if (answer == null) {
+            return Optional.empty();
         }
-
-        if (title == null && summary == null) return Optional.empty();
-        if (title == null) title = summary;
-        if (summary == null) summary = title;
+        Map<String, String> fields = fieldsOf(answer);
+        String title = fields.getOrDefault(TITLE, fields.get(SUMMARY));
+        if (title == null) {
+            return Optional.empty();
+        }
+        String summary = fields.getOrDefault(SUMMARY, title);
 
         return Optional.of(new TicketDraft(
                 shorten(title, MAX_TITLE_LENGTH),
-                Category.fromAiValue(category),
-                Priority.fromAiValue(priority),
+                parseOrDefault(Category.class, fields.get(CATEGORY), Category.OTHER),
+                parseOrDefault(Priority.class, fields.get(PRIORITY), Priority.MEDIUM),
                 shorten(summary, MAX_SUMMARY_LENGTH)));
     }
 
-    private static String valueAfterColon(String line) {
-        String value = line.substring(line.indexOf(':') + 1).strip();
-        return value.isEmpty() ? null : value;
+    /** "NAME: value" lines as an upper-case name to value map. Lines without a colon or a value are skipped. */
+    private static Map<String, String> fieldsOf(String answer) {
+        Map<String, String> fields = new HashMap<>();
+        for (String line : answer.split("\\R")) {
+            int colon = line.indexOf(':');
+            if (colon < 0) {
+                continue;
+            }
+            String value = line.substring(colon + 1).strip();
+            if (!value.isEmpty()) {
+                fields.put(line.substring(0, colon).strip().toUpperCase(), value);
+            }
+        }
+        return fields;
+    }
+
+    private static <E extends Enum<E>> E parseOrDefault(Class<E> type, String value, E fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        try {
+            return Enum.valueOf(type, value.strip().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return fallback;
+        }
     }
 
     private static String shorten(String value, int maxLength) {

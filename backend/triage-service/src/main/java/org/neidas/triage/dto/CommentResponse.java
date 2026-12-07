@@ -5,6 +5,7 @@ import org.neidas.triage.model.TriageStatus;
 
 import java.time.OffsetDateTime;
 
+/** A comment as returned by the API, including its current triage status. */
 public record CommentResponse(Long id, Long tenantId, String text, OffsetDateTime createdAt, TriageStatus triageStatus) {
 
     public static CommentResponse from(Comment comment) {
