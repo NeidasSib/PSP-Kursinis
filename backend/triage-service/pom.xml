@@ -19,9 +19,9 @@
     <properties>
         <java.version>25</java.version>
         <wiremock.version>3.13.2</wiremock.version>
-        <!-- The reliability test takes about a minute, so it only runs with: ./mvnw test -Preliability -->
+        <!-- Run only on request: ./mvnw test -Preliability (about a minute), ./mvnw test -Pai-eval (needs a running model) -->
         <test.groups></test.groups>
-        <test.excludedGroups>reliability</test.excludedGroups>
+        <test.excludedGroups>reliability,ai-eval</test.excludedGroups>
     </properties>
 
     <dependencies>
@@ -143,6 +143,13 @@
             <id>reliability</id>
             <properties>
                 <test.groups>reliability</test.groups>
+                <test.excludedGroups></test.excludedGroups>
+            </properties>
+        </profile>
+        <profile>
+            <id>ai-eval</id>
+            <properties>
+                <test.groups>ai-eval</test.groups>
                 <test.excludedGroups></test.excludedGroups>
             </properties>
         </profile>
