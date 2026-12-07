@@ -90,6 +90,9 @@ Rezultatai: `target/surefire-reports/`. Testai AI paslaugos nenaudoja – jos at
 | `TriageResponseParserTest` | AI atsakymo atpažinimą ir laukų tikrinimą (3 ir 4 taisyklės) |
 | `CommentValidationTest` | Netinkamas komentaras grąžina HTTP 400, neišsaugomas ir AI nesiunčiamas (1 taisyklė) |
 | `TenantIsolationTest` | Klientų duomenų atskyrimą: prisijungęs vienos organizacijos naudotojas negali perskaityti kitos organizacijos komentarų ir užklausų, net nurodęs jų identifikatorius ar kito kliento ID užklausoje |
+| `TenantSettingsTest` | Roles ir kliento nustatymus: `AGENT` negali keisti nustatymų (`403`), `ADMIN` gali; tas pats komentaras Acme ir Globex organizacijose gauna skirtingą prioritetą |
+| `TicketUpdateTest` | Užklausos keitimą: savos organizacijos užklausą pakeisti galima, kitos organizacijos – ne (`404`, įrašas nepakinta) |
+| `FeaturePriorityRuleTest` | 5 taisyklę atskirai nuo likusio modulio |
 | `AuthTest` | Prisijungimą: teisingi duomenys grąžina žetoną su organizacija ir role, neteisingi – `401`; užklausa be žetono ar su suklastotu žetonu atmetama |
 
 ## Pagrindinis modulis
@@ -102,16 +105,20 @@ Rezultatai: `target/surefire-reports/`. Testai AI paslaugos nenaudoja – jos at
 | 2. Manipuliavimo frazių šalinimas, komentaras tarp `<comment>` žymių | `TriagePromptBuilder` |
 | 3. Sprendimo `TICKET` / `NO_TICKET` atpažinimas, kitaip `FAILED` | `TriageResponseParser.parseDecision` |
 | 4. Kategorijos ir prioriteto tikrinimas; be pavadinimo ir santraukos – `FAILED` | `TriageResponseParser.parseTicket` |
-| 5. `FEATURE` užklausos prioritetas visada `LOW` | `TriageService.applyPriorityRule` |
+| 5. `FEATURE` užklausos prioritetą nustato organizacijos nustatymas `featurePriority` (numatytasis `LOW`), nepriklausomai nuo AI pasiūlymo | `FeaturePriorityRule` (taikoma per `TicketRule` sąsają) |
 | 6. AI klaida ar laiko riba (5 s / 30 s) – `FAILED` | `HuggingFaceClient`, `TriageService` |
 
-Komentaras išsaugomas iškart (būsena `PENDING`), o rūšiavimas vyksta fone.
+Komentaras išsaugomas iškart (būsena `PENDING`), o rūšiavimas vyksta fone. Verslo taisyklės, taikomos užklausai prieš ją išsaugant, yra atskiros `TicketRule` sąsajos realizacijos: `TriageService` jas visas pritaiko iš eilės, todėl naują taisyklę galima pridėti nauja klase, nekeičiant esamų.
 
 ## Prisijungimas ir klientai (multitenancy)
 
 Naudotojas prisijungia (`POST /auth/login`) ir gauna pasirašytą JWT žetoną. Visose kitose užklausose žetonas siunčiamas antrašte `Authorization: Bearer <žetonas>`. Žetone yra naudotojo organizacija (`tenant_id`) ir rolė (`ADMIN` arba `AGENT`); serveris juos ima tik iš patikrinto žetono, o ne iš užklausos kelio, parametrų ar antraščių. Serveris nesaugo sesijų, todėl kiekvieną užklausą gali aptarnauti bet kuris API procesas.
 
 Kiekvienas komentaras ir užklausa turi `tenantId`, o visos duomenų bazės užklausos filtruojamos pagal prisijungusio naudotojo organizaciją. Todėl kitos organizacijos įrašas grąžina `404`, užklausa be žetono ar su netinkamu žetonu – `401`. Pagalbos užklausa visada priskiriama tai pačiai organizacijai kaip jos komentaras.
+
+**Rolės.** `AGENT` pateikia ir peržiūri komentarus, peržiūri ir keičia užklausas. `ADMIN` gali tą patį ir dar keisti organizacijos nustatymus (`PUT /settings`); `AGENT` šiam veiksmui gauna `403 Forbidden`. Rolė tikrinama serveryje (`@PreAuthorize` metode `SettingsController.updateSettings`).
+
+**Kliento nustatymai.** Kiekviena organizacija turi nustatymą `featurePriority` – kokį prioritetą gauna `FEATURE` kategorijos užklausos (numatytasis `LOW`). Jį naudoja pagrindinis modulis (`FeaturePriorityRule`), todėl pakeitus nustatymą vienoje organizacijoje, tas pats komentaras joje gauna kitą prioritetą, o kitoje organizacijoje niekas nepasikeičia. Nustatymai saugomi duomenų bazėje.
 
 ## Pavyzdiniai duomenys
 
@@ -135,6 +142,9 @@ Visiems keliams, išskyrus `POST /auth/login`, reikia antraštės `Authorization
 | `GET /comments/{id}` | Vienas organizacijos komentaras |
 | `GET /tickets` | Organizacijos užklausos (puslapiais) |
 | `GET /tickets/{id}` | Viena organizacijos užklausa |
+| `PATCH /tickets/{id}` | Pakeisti savos organizacijos užklausos prioritetą `{"priority": "HIGH"}` |
+| `GET /settings` | Organizacijos nustatymai |
+| `PUT /settings` | Pakeisti nustatymus `{"featurePriority": "MEDIUM"}`; tik `ADMIN` |
 
 ## Demonstravimo žingsniai
 
@@ -165,3 +175,14 @@ Paleidus sistemą su API raktu (`docker compose up --build`):
    curl -i localhost:8080/tickets/1 -H "Authorization: Bearer $GLOBEX"
    ```
    Atsakymas `404 Not Found`; `curl localhost:8080/tickets -H "Authorization: Bearer $GLOBEX"` grąžina tik Globex užklausą. Be žetono (`curl -i localhost:8080/tickets`) – `401 Unauthorized`.
+   Pakeisti kitos organizacijos užklausą taip pat nepavyksta – `404`, įrašas nepakinta:
+   ```bash
+   curl -i -X PATCH localhost:8080/tickets/1 -H "Authorization: Bearer $GLOBEX" -H "Content-Type: application/json" -d '{"priority": "LOW"}'
+   ```
+8. Rolės – Globex darbuotojas (`AGENT`) bando pakeisti nustatymus ir gauna `403`, administratorius (`ADMIN`) – `200`:
+   ```bash
+   curl -i -X PUT localhost:8080/settings -H "Authorization: Bearer $GLOBEX" -H "Content-Type: application/json" -d '{"featurePriority": "MEDIUM"}'
+   GLOBEX_ADMIN=$(curl -s -X POST localhost:8080/auth/login -H "Content-Type: application/json" -d '{"email": "admin@globex.test", "password": "demo1234"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+   curl -X PUT localhost:8080/settings -H "Authorization: Bearer $GLOBEX_ADMIN" -H "Content-Type: application/json" -d '{"featurePriority": "MEDIUM"}'
+   ```
+9. Kliento nustatymo poveikis – abiejose organizacijose pateikite tą patį komentarą `{"text": "Love the app, but please add dark mode"}` (su `$ACME` ir `$GLOBEX` žetonais). Acme užklausa gauna `FEATURE` / `LOW`, Globex – `FEATURE` / `MEDIUM`. `GET /settings` Acme organizacijoje vis dar rodo `LOW`.

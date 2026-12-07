@@ -3,8 +3,9 @@ package org.neidas.triage.model;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
-/** A client organisation. Every comment and ticket belongs to exactly one tenant. */
+/** A client organisation. Every user, comment and ticket belongs to exactly one tenant. */
 @Entity
 @Table(name = "tenants")
 @Getter
@@ -17,4 +18,10 @@ public class Tenant {
 
     @Column(nullable = false)
     private String name;
+
+    /** Setting: priority given to FEATURE tickets created by triage. */
+    @Setter
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Priority featurePriority = Priority.LOW;
 }

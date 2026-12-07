@@ -3,16 +3,17 @@ package org.neidas.triage.triage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.neidas.triage.ai.AiClient;
-import org.neidas.triage.model.Category;
 import org.neidas.triage.model.Comment;
-import org.neidas.triage.model.Priority;
+import org.neidas.triage.model.TenantSettings;
 import org.neidas.triage.model.Ticket;
 import org.neidas.triage.model.TriageStatus;
 import org.neidas.triage.repository.CommentRepository;
 import org.neidas.triage.repository.TicketRepository;
+import org.neidas.triage.service.TenantSettingsService;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -29,6 +30,8 @@ public class TriageService {
     private final TriageResponseParser responseParser;
     private final CommentRepository commentRepository;
     private final TicketRepository ticketRepository;
+    private final TenantSettingsService settingsService;
+    private final List<TicketRule> ticketRules;
 
     @Async
     public void triageAsync(Long commentId) {
@@ -62,7 +65,9 @@ public class TriageService {
             Optional<TicketDraft> draft = responseParser.parseTicket(ticketAnswer.get());
             if (draft.isEmpty()) return TriageStatus.FAILED;
 
-            ticketRepository.save(toTicket(comment, applyPriorityRule(draft.get())));
+            // Rule 5 and any other business rules, using the comment's organisation settings
+            TicketDraft checked = applyRules(draft.get(), settingsService.settingsFor(comment.getTenantId()));
+            ticketRepository.save(toTicket(comment, checked));
             return TriageStatus.TICKET_CREATED;
         } catch (RuntimeException e) {
             log.error("Triage of comment {} failed", comment.getId(), e);
@@ -70,9 +75,12 @@ public class TriageService {
         }
     }
 
-    /** Rule 5: feature requests are always LOW priority, whatever the model said. */
-    static TicketDraft applyPriorityRule(TicketDraft draft) {
-        return draft.category() == Category.FEATURE ? draft.withPriority(Priority.LOW) : draft;
+    private TicketDraft applyRules(TicketDraft draft, TenantSettings settings) {
+        TicketDraft result = draft;
+        for (TicketRule rule : ticketRules) {
+            result = rule.apply(result, settings);
+        }
+        return result;
     }
 
     private static Ticket toTicket(Comment comment, TicketDraft draft) {

@@ -11,17 +11,21 @@ import org.neidas.triage.ai.AiClient;
 import org.neidas.triage.model.Category;
 import org.neidas.triage.model.Comment;
 import org.neidas.triage.model.Priority;
+import org.neidas.triage.model.TenantSettings;
 import org.neidas.triage.model.Ticket;
 import org.neidas.triage.model.TriageStatus;
 import org.neidas.triage.repository.CommentRepository;
 import org.neidas.triage.repository.TicketRepository;
+import org.neidas.triage.service.TenantSettingsService;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.lenient;
 
 /** Scenarios from section 3 of the design document, with the AI client mocked. */
 @ExtendWith(MockitoExtension.class)
@@ -33,13 +37,15 @@ class TriageServiceTest {
     @Mock AiClient aiClient;
     @Mock CommentRepository commentRepository;
     @Mock TicketRepository ticketRepository;
+    @Mock TenantSettingsService settingsService;
 
     TriageService triageService;
 
     @BeforeEach
     void setUp() {
         triageService = new TriageService(aiClient, new TriagePromptBuilder(), new TriageResponseParser(),
-                commentRepository, ticketRepository);
+                commentRepository, ticketRepository, settingsService, List.of(new FeaturePriorityRule()));
+        lenient().when(settingsService.settingsFor(TENANT_ID)).thenReturn(TenantSettings.DEFAULT);
     }
 
     private Comment givenComment(String text) {
@@ -105,6 +111,18 @@ class TriageServiceTest {
         assertThat(ticket.getTitle()).isEqualTo("Add dark mode");
         assertThat(ticket.getCategory()).isEqualTo(Category.FEATURE);
         assertThat(ticket.getPriority()).isEqualTo(Priority.LOW);
+    }
+
+    @Test
+    void conflict_featurePriorityFollowsOrganisationSetting() {
+        when(settingsService.settingsFor(TENANT_ID)).thenReturn(new TenantSettings(Priority.MEDIUM));
+        givenComment("Love the app, but please add dark mode");
+        givenAiAnswers("TICKET",
+                "TITLE: Add dark mode\nCATEGORY: feature\nPRIORITY: high\nSUMMARY: User requests a dark mode option.");
+
+        triageService.triage(COMMENT_ID);
+
+        assertThat(savedTicket().getPriority()).isEqualTo(Priority.MEDIUM);
     }
 
     @Test
