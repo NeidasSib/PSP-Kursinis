@@ -9,6 +9,7 @@ Sistema skirta nedidelio programinio produkto palaikymo komandai: ji automatišk
 - [I dalis: projektavimo dokumentas](docs/1-etapo-projektavimo-dokumentas.md)
 - [III dalis: architektūros dokumentas](docs/3-etapo-architekturos-dokumentas.md)
 - [III dalis: kokybės atributo (patikimumo) bandymas ir rezultatai](docs/3-etapo-patikimumo-bandymas.md)
+- [III dalis: AI kokybės vertinimas (papildomi balai)](docs/3-etapo-ai-vertinimas.md)
 
 ## Struktūra
 
@@ -105,6 +106,7 @@ Rezultatai: `target/surefire-reports/`. Testai AI paslaugos nenaudoja – jos at
 | `TenantSettingsTest` | Roles ir kliento nustatymus: `AGENT` negali keisti nustatymų (`403`), `ADMIN` gali; tas pats komentaras Acme ir Globex organizacijose gauna skirtingą prioritetą |
 | `TicketUpdateTest` | Užklausos keitimą: savos organizacijos užklausą pakeisti galima, kitos organizacijos – ne (`404`, įrašas nepakinta) |
 | `FeaturePriorityRuleTest` | 5 taisyklę atskirai nuo likusio modulio |
+| `BillingPriorityRuleTest`, `BillingPriorityRuleApiTest` | 7 taisyklę: atskirai ir per visą programą (naują taisyklę pagrindinis modulis pritaiko be pakeitimų, 5 taisyklė veikia kaip anksčiau) |
 | `ChatCompletionsClientTest` | AI klientą su abiem paslaugomis: „Hugging Face“ siunčiamas raktas, „LM Studio“ – be rakto ir su `reasoning_effort: none`; be privalomo rakto paslauga nekviečiama; klaida grąžina „nėra rezultato“ |
 | `AuthTest` | Prisijungimą: teisingi duomenys grąžina žetoną su organizacija ir role, neteisingi – `401`; užklausa be žetono ar su suklastotu žetonu atmetama |
 
@@ -119,6 +121,18 @@ cd backend/triage-service
 
 Rezultatai išvedami į konsolę ir `target/reliability-report.md`. Sėkmės kriterijai, sąlygos ir faktiniai rezultatai – [docs/3-etapo-patikimumo-bandymas.md](docs/3-etapo-patikimumo-bandymas.md).
 
+### AI kokybės vertinimas
+
+`AiQualityEvaluationTest` 30 ranka sužymėtų komentarų (`src/test/resources/ai-eval/comments.tsv`) apdoroja tikru modeliu per pagrindinį modulį ir palygina rezultatą su žymomis. Naudojama `.env` nurodyta AI paslauga, todėl ji turi veikti (pvz., „LM Studio“ serveris su įkeltu modeliu). Pagal nutylėjimą rinkinys apdorojamas 3 kartus:
+
+```bash
+cd backend/triage-service
+./mvnw test -Pai-eval
+./mvnw test -Pai-eval -Dai.eval.runs=1   # vienas kartas
+```
+
+Rezultatai išvedami į konsolę ir `target/ai-eval-report.md`. Kriterijai ir faktiniai rezultatai – [docs/3-etapo-ai-vertinimas.md](docs/3-etapo-ai-vertinimas.md).
+
 ## Pagrindinis modulis
 
 `TriageService` kiekvienam komentarui nustato galutinę būseną: `TICKET_CREATED`, `NO_TICKET` arba `FAILED`. Taisyklės (pagal projektavimo dokumentą):
@@ -131,6 +145,7 @@ Rezultatai išvedami į konsolę ir `target/reliability-report.md`. Sėkmės kri
 | 4. Kategorijos ir prioriteto tikrinimas; be pavadinimo ir santraukos – `FAILED` | `TriageResponseParser.parseTicket` |
 | 5. `FEATURE` užklausos prioritetą nustato organizacijos nustatymas `featurePriority` (numatytasis `LOW`), nepriklausomai nuo AI pasiūlymo | `FeaturePriorityRule` (taikoma per `TicketRule` sąsają) |
 | 6. AI klaida ar laiko riba (5 s / 30 s) – `FAILED` | `ChatCompletionsClient`, `TriageService` |
+| 7. `BILLING` užklausa negauna `LOW` prioriteto: `LOW` pakeičiamas į `MEDIUM` (pridėta III etape kaip plečiamumo bandymas) | `BillingPriorityRule` (taikoma per `TicketRule` sąsają) |
 
 Komentaras išsaugomas iškart (būsena `PENDING`), o rūšiavimas vyksta fone. Verslo taisyklės, taikomos užklausai prieš ją išsaugant, yra atskiros `TicketRule` sąsajos realizacijos: `TriageService` jas visas pritaiko iš eilės, todėl naują taisyklę galima pridėti nauja klase, nekeičiant esamų.
 
