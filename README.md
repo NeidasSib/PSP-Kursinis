@@ -14,7 +14,7 @@ Sistema skirta nedidelio programinio produkto palaikymo komandai: ji automatišk
 backend/triage-service/      Spring Boot REST API
   src/main/java/org/neidas/triage/
     triage/                  Pagrindinis modulis: TriageService ir jo taisyklės
-    ai/                      AiClient sąsaja ir Hugging Face klientas
+    ai/                      AiClient sąsaja ir AI paslaugos klientas
     controller/ service/     REST valdikliai ir servisai (klientų atskyrimas)
     model/ repository/ dto/  Duomenų modelis, prieiga prie DB, API objektai
   src/main/resources/
@@ -32,22 +32,27 @@ backend/triage-service/      Spring Boot REST API
 | Maven | 3.9.15 | Atskirai diegti nereikia, naudojamas `mvnw` (Maven Wrapper) |
 | Spring Boot | 4.0.4 | Atsiunčiama automatiškai |
 | H2 | duomenų bazė atmintyje | Atskirai diegti nereikia |
-| Hugging Face API raktas | – | Reikia tik tikram AI veikimui; testams nereikia |
+| AI paslauga | „Hugging Face“ raktas arba „LM Studio“ | Reikia tik tikram AI veikimui; testams nereikia |
 
 ## Konfigūracija
-
-AI paslaugai reikia „Hugging Face“ prieigos rakto (<https://huggingface.co/settings/tokens>, leidimas *Make calls to Inference Providers*).
 
 ```bash
 cd backend/triage-service
 cp .env.example .env
 ```
 
-Faile `.env` įrašykite savo raktą: `HF_API_KEY=hf_...`. Failas `.env` į repozitoriją nekeliamas. Raktą galima nurodyti ir aplinkos kintamuoju `HF_API_KEY`.
+Failas `.env` į repozitoriją nekeliamas. Programa jį skaito aplanke `backend/triage-service` arba repozitorijos šaknyje; reikšmes galima nurodyti ir aplinkos kintamaisiais.
 
-Be rakto programa pasileidžia, tačiau kiekvienas naujas komentaras gauna būseną `FAILED` – taip galima parodyti AI paslaugos nepasiekiamumo atvejį.
+AI paslauga pasirenkama kintamuoju `AI_PROVIDER`:
 
-Kiti nustatymai (`src/main/resources/application.properties`): `huggingface.model` – naudojamas modelis (numatytasis `meta-llama/Llama-3.1-8B-Instruct`), `huggingface.api.url` – API adresas.
+| `AI_PROVIDER` | Kas reikalinga | Kiti nustatymai |
+|---|---|---|
+| `huggingface` (numatytoji) | „Hugging Face“ prieigos raktas `HF_API_KEY=hf_...` (<https://huggingface.co/settings/tokens>, leidimas *Make calls to Inference Providers*) | `HF_MODEL` (numatytasis `meta-llama/Llama-3.1-8B-Instruct`) |
+| `lmstudio` | Vietinis „LM Studio“ serveris (skiltis *Developer* → *Start server*, adresas `http://localhost:1234`) su įkeltu modeliu; rakto nereikia | `LMSTUDIO_MODEL` (numatytasis `prism-ml/bonsai-27b`), `LMSTUDIO_URL` |
+
+Pvz., vietiniam modeliui `.env` faile: `AI_PROVIDER=lmstudio`. Pagrindinis modulis nuo pasirinkimo nepriklauso – jis naudoja tik `AiClient` sąsają.
+
+Jei pasirinkta `huggingface`, bet rakto nėra, programa pasileidžia, tačiau kiekvienas naujas komentaras gauna būseną `FAILED` – taip galima parodyti AI paslaugos nepasiekiamumo atvejį.
 
 ## Paleidimas
 
@@ -85,7 +90,7 @@ Rezultatai: `target/surefire-reports/`. Testai AI paslaugos nenaudoja – jos at
 | 3. Sprendimo `TICKET` / `NO_TICKET` atpažinimas, kitaip `FAILED` | `TriageResponseParser.parseDecision` |
 | 4. Kategorijos ir prioriteto tikrinimas; be pavadinimo ir santraukos – `FAILED` | `TriageResponseParser.parseTicket` |
 | 5. `FEATURE` užklausos prioritetas visada `LOW` | `TriageService.applyPriorityRule` |
-| 6. AI klaida ar laiko riba (5 s / 30 s) – `FAILED` | `HuggingFaceClient`, `TriageService` |
+| 6. AI klaida ar laiko riba (5 s / 30 s) – `FAILED` | `ChatCompletionsClient`, `TriageService` |
 
 Komentaras išsaugomas iškart (būsena `PENDING`), o rūšiavimas vyksta fone.
 
@@ -134,7 +139,7 @@ Paleidus programą su API raktu:
 3. Užklausos nereikia: pateikite `{"text": "Great app, love it!"}` – būsena `NO_TICKET`, nauja užklausa nesukuriama.
 4. Taisyklių konfliktas: pateikite `{"text": "Love the app, but please add dark mode"}` – užklausa `FEATURE` su prioritetu `LOW`.
 5. Netinkama įvestis: pateikite `{"text": "   "}` arba ilgesnį nei 500 simbolių tekstą – `400 Bad Request`.
-6. AI klaida: sustabdykite programą, pašalinkite raktą iš `.env`, paleiskite iš naujo ir pateikite komentarą – būsena `FAILED`, užklausa nesukuriama.
+6. AI klaida: sustabdykite AI paslaugą (su `lmstudio` – „LM Studio“ serverį; su `huggingface` – pašalinkite raktą iš `.env` ir paleiskite programą iš naujo) ir pateikite komentarą – būsena `FAILED`, užklausa nesukuriama.
 7. Klientų atskyrimas – klientas 2 bando perskaityti kliento 1 užklausą:
    ```bash
    curl -i localhost:8080/tickets/1 -H "X-Tenant-Id: 2"
